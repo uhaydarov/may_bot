@@ -1,413 +1,569 @@
 /*
  * ===================================================================
  *  "Kompyuter grafikasi" fanidan amaliy topshiriq
- *  Mavzu: Multfilm qahramoni (politsiya kapitani ayol, qo'lida to'r)
- *         rasmini BEZE egri chiziqlari yordamida chizish va
- *         SOHANI BO'YASH algoritmlari yordamida rang berish.
+ *  Mavzu: Multfilm qahramoni (politsiya kapitani ayol, qo'lida
+ *         kapalak to'ri) rasmini BEZE egri chiziqlari yordamida
+ *         chizish va SOHANI BO'YASH algoritmlari bilan rang berish.
  *
- *  Foydalanilgan mavzular (metodichka 1-10 amaliy mashg'ulotlar):
+ *  Foydalanilgan mavzular (metodichka, 1-10 amaliy mashg'ulotlar):
  *   1-amaliy : graphics.h funksiyalari - initwindow, setbkcolor,
- *              cleardevice, setcolor, putpixel, getpixel, line,
- *              circle, ellipse, bar, setfillstyle, floodfill,
- *              outtextxy, closegraph
- *   2-amaliy : Tekislikdagi almashtirishlar - masshtablash va
- *              ko'chirish matritsasi (3x3, bir jinsli koordinatalar)
- *   5-amaliy : Beze egri chizig'i (4 ta tayanch nuqta, parametrik
- *              tenglama  r(t)=(1-t)^3P1+3t(1-t)^2P2+3t^2(1-t)P3+t^3P4)
+ *              cleardevice, setcolor, putpixel, getpixel, circle,
+ *              rectangle, bar, setfillstyle, floodfill, outtextxy,
+ *              closegraph
+ *   2-amaliy : Tekislikdagi almashtirishlar: masshtablash, ko'chirish
+ *              va burish (to'r gardishi burilgan ellips)
+ *   5-amaliy : Beze egri chizig'i:
+ *              r(t)=(1-t)^3*P1 + 3t(1-t)^2*P2 + 3t^2(1-t)*P3 + t^3*P4
  *   9-amaliy : Brezenxeym algoritmi (kesmaning rastr tasviri),
- *              sohani bo'yash algoritmi (4-bog'lanishli, chegara
- *              rangi bo'yicha), kesish (clipping) g'oyasi
- *  10-amaliy : Ellips/aylananing parametrik tenglamasi
- *              x = xc + a*cos(t),  y = yc + b*sin(t)
+ *              sohani bo'yash algoritmi (4-bog'lanishli),
+ *              kesish (clipping) g'oyasi - faqat kerakli sohada chizish
+ *  10-amaliy : Aylana va ellipsning tenglamalari (x-a)^2+(y-b)^2<=r^2
+ *
+ *  Rasmning barcha koordinatalari asl rasm (514x770 piksel) bo'yicha
+ *  olingan, shuning uchun chizilgan rasm asl rasmga mos keladi.
  *
  *  Muhit: Dev C++ + graphics.h (WinBGIm). Linker satri:
  *   -lbgi -lgdi32 -lcomdlg32 -luuid -loleaut32 -lole32
+ *  COLOR(r,g,b) - WinBGIm ning RGB rang yaratish makrosi
  * ===================================================================
  */
 #include <graphics.h>   // grafik funksiyalar kutubxonasi
 #include <conio.h>      // getch() - tugma bosilishini kutish
-#include <math.h>       // pow(), cos(), sin() funksiyalari
+#include <math.h>       // pow(), cos(), sin(), sqrt()
+#include <string.h>     // memset() - massivni tozalash
 
 // -------------------------------------------------------------------
-//  GLOBAL O'ZGARUVCHILAR
+//  OYNA VA RANGLAR
 // -------------------------------------------------------------------
-const int ENI = 600;        // oyna eni (piksel)
-const int BOYI = 860;       // oyna balandligi (piksel)
-const int KONTUR = BLACK;   // barcha shakllar chegarasi (kontur) rangi
+const int ENI  = 560;              // oyna eni
+const int BOYI = 820;              // oyna balandligi
+const int KONTUR = BLACK;          // shakllar chegarasi (kontur) rangi
+const int SOYA_CHEGARA = LIGHTMAGENTA; // soya (yorug'-qorong'i) chegarasi
+                                   // uchun vaqtinchalik yordamchi rang
 
-// 2-amaliy mashg'ulot: almashtirish matritsasi parametrlari
+// Rasmda ishlatiladigan ranglar (r, g, b) - asl rasmdan olingan
+#define SHLYAPA      COLOR(45, 110, 170)   // shlyapa ko'k rangi
+#define SHLYAPA_SOYA COLOR(20, 60, 105)    // shlyapaning soyali tomoni
+#define TOQ          COLOR(28, 32, 34)     // kozirek, qo'lqop, etik (to'q)
+#define SOCH         COLOR(150, 35, 12)    // malla-qizil soch
+#define SOCH_TOQ     COLOR(95, 18, 6)      // soch jingalaklari
+#define TERI         COLOR(246, 210, 182)  // yuz va bo'yin terisi
+#define LAB          COLOR(190, 10, 20)    // qizil lab
+#define QOVOQ        COLOR(150, 115, 140)  // ko'z qovog'i (tim)
+#define KOZ          COLOR(95, 125, 160)   // ko'z gavhari
+#define KITEL        COLOR(35, 68, 112)    // kitel (forma) asosiy rangi
+#define KITEL_SOYA   COLOR(20, 38, 68)     // kitelning soyali qismi
+#define YENG         COLOR(28, 55, 95)     // chap yeng
+#define YENG_SOYA    COLOR(16, 28, 48)     // orqadagi o'ng yeng
+#define SHIM         COLOR(20, 42, 70)     // shim (galife)
+#define SHIM_YORUG   COLOR(38, 88, 140)    // shimning yorug' tushgan joyi
+#define OLTIN        COLOR(205, 185, 45)   // oltin tugma va gerb
+#define KAMAR        COLOR(22, 22, 24)     // kamar
+#define TEMIR        COLOR(150, 150, 140)  // kamar to'qasi
+#define TAYOQ        COLOR(55, 60, 65)     // to'r tayog'i
+#define KOYLAK       COLOR(235, 240, 245)  // oq ko'ylak
+
+// -------------------------------------------------------------------
+//  2-AMALIY: ALMASHTIRISH MATRITSASI
 //      | k  0  0 |
-//  M = | 0  k  0 |    [x' y' 1] = [x y 1] * M
+//  M = | 0  k  0 |    [x' y' 1] = [x y 1] * M   (masshtab + ko'chirish)
 //      | dx dy 1 |
-float k  = 1.0;   // masshtab koeffitsiyenti (1.0 - asl o'lcham)
-float dx = 40;    // OX o'qi bo'yicha ko'chirish
-float dy = 40;    // OY o'qi bo'yicha ko'chirish
+// -------------------------------------------------------------------
+float k  = 1.0;    // masshtab koeffitsiyenti (0.8 - kichikroq, 1.2 - kattaroq)
+float dx = 20;     // OX bo'yicha ko'chirish
+float dy = 15;     // OY bo'yicha ko'chirish
 
-// -------------------------------------------------------------------
-//  1. ALMASHTIRISH (2-amaliy): rasm koordinatasini ekran
-//     koordinatasiga o'tkazadi (avval masshtab, keyin ko'chirish)
-// -------------------------------------------------------------------
 int TX(float x) { return (int)(x * k + dx + 0.5); }   // x' = k*x + dx
 int TY(float y) { return (int)(y * k + dy + 0.5); }   // y' = k*y + dy
 
+int qalam = KONTUR;  // joriy chizish rangi (beze, kesma shu rangda chizadi)
+
 // -------------------------------------------------------------------
-//  2. NUQTA QO'YISH: konturni 2 piksel qalinlikda chizadi
-//     (yonma-yon 2 ta piksel) - shunda kontur "teshiksiz" bo'ladi
-//     va bo'yash algoritmi chegaradan tashqariga chiqib ketmaydi
+//  NUQTA: 2 piksel qalinlikda nuqta qo'yish. Shunda kontur
+//  "teshiksiz" bo'ladi va bo'yash tashqariga oqib chiqmaydi.
 // -------------------------------------------------------------------
 void nuqta(int x, int y, int rang)
 {
-    putpixel(x, y, rang);       // asosiy piksel
-    putpixel(x + 1, y, rang);   // o'ng tomondagi qo'shni piksel
+    putpixel(x, y, rang);
+    putpixel(x + 1, y, rang);
 }
 
 // -------------------------------------------------------------------
-//  3. BREZENXEYM ALGORITMI (9-amaliy): (x1,y1)-(x2,y2) kesmani
-//     faqat butun sonlar yordamida piksellar bilan chizadi.
-//     Barcha 8 ta yo'nalish (oktant) uchun umumlashtirilgan.
+//  9-AMALIY: BREZENXEYM ALGORITMI - kesmani faqat butun sonli
+//  amallar bilan chizish (barcha 8 yo'nalish uchun)
 // -------------------------------------------------------------------
 void brezenxeym(int x1, int y1, int x2, int y2, int rang)
 {
-    int Dx = abs(x2 - x1), Dy = abs(y2 - y1);   // proyeksiyalar uzunligi
-    int sx = (x1 < x2) ? 1 : -1;                 // x bo'yicha qadam yo'nalishi
-    int sy = (y1 < y2) ? 1 : -1;                 // y bo'yicha qadam yo'nalishi
-    int d  = Dx - Dy;                            // xatolik (d) boshlang'ich qiymati
+    int Dx = abs(x2 - x1), Dy = abs(y2 - y1);   // proyeksiyalar
+    int sx = (x1 < x2) ? 1 : -1;                 // x qadami yo'nalishi
+    int sy = (y1 < y2) ? 1 : -1;                 // y qadami yo'nalishi
+    int d  = Dx - Dy;                            // xatolik qiymati
     while (1) {
-        nuqta(x1, y1, rang);                     // joriy pikselni chizamiz
-        if (x1 == x2 && y1 == y2) break;         // oxirgi nuqtaga yetdik
+        nuqta(x1, y1, rang);
+        if (x1 == x2 && y1 == y2) break;         // oxiriga yetdik
         int d2 = 2 * d;
-        if (d2 > -Dy) { d -= Dy; x1 += sx; }     // x bo'yicha qadam
-        if (d2 <  Dx) { d += Dx; y1 += sy; }     // y bo'yicha qadam
+        if (d2 > -Dy) { d -= Dy; x1 += sx; }     // x bo'yicha siljish
+        if (d2 <  Dx) { d += Dx; y1 += sy; }     // y bo'yicha siljish
     }
 }
 
-// Kesma rasm koordinatalarida beriladi, ekranga almashtirib chiziladi
+// Kesma (rasm koordinatalarida) - almashtirib, Brezenxeym bilan chiziladi
 void kesma(float x1, float y1, float x2, float y2)
 {
-    brezenxeym(TX(x1), TY(y1), TX(x2), TY(y2), KONTUR);
+    brezenxeym(TX(x1), TY(y1), TX(x2), TY(y2), qalam);
 }
 
-// -------------------------------------------------------------------
-//  4. BEZE EGRI CHIZIG'I (5-amaliy): P1,P2,P3,P4 tayanch nuqtalar.
-//     P1 va P4 - egri chiziq boshi va oxiri, P2, P3 - shaklni
-//     belgilovchi (boshqaruvchi) nuqtalar.
-//     r(t) = (1-t)^3*P1 + 3t(1-t)^2*P2 + 3t^2(1-t)*P3 + t^3*P4
-// -------------------------------------------------------------------
-void beze(float x1, float y1, float x2, float y2,
-          float x3, float y3, float x4, float y4)
-{
-    float X, Y, t;
-    for (int i = 0; i <= 1000; i++) {            // t ni 0..1 oraliqda 1000 qadam
-        t = i / 1000.0;
-        X = pow(1 - t, 3) * x1 + 3 * t * pow(1 - t, 2) * x2
-          + 3 * t * t * (1 - t) * x3 + pow(t, 3) * x4;
-        Y = pow(1 - t, 3) * y1 + 3 * t * pow(1 - t, 2) * y2
-          + 3 * t * t * (1 - t) * y3 + pow(t, 3) * y4;
-        nuqta(TX(X), TY(Y), KONTUR);             // almashtirib, nuqta qo'yamiz
-    }
-}
-
-// -------------------------------------------------------------------
-//  5. ELLIPS (parametrik tenglama): x = xc + a*cos(t), y = yc + b*sin(t)
-//     a - gorizontal yarim o'q, b - vertikal yarim o'q
-// -------------------------------------------------------------------
-void ellips(float xc, float yc, float a, float b)
-{
-    for (int i = 0; i <= 2000; i++) {
-        float t = i * 2 * M_PI / 2000;           // burchak 0..2*pi
-        nuqta(TX(xc + a * cos(t)), TY(yc + b * sin(t)), KONTUR);
-    }
-}
-
-// -------------------------------------------------------------------
-//  6. SOHANI BO'YASH ALGORITMI (9-amaliy): 4-bog'lanishli,
-//     chegara rangi (chegara) bilan berilgan sohani "yangi" rang
-//     bilan bo'yaydi. Metodichkadagi rekursiv algoritmning
-//     o'zi, faqat rekursiya o'rniga STEK massivi ishlatilgan
-//     (katta sohada rekursiya stekni to'ldirib yubormasligi uchun).
-// -------------------------------------------------------------------
-int stekX[400000], stekY[400000];                // nuqtalar steki
-
-void sohaniBoyash(float xr, float yr, int chegara, int yangi)
-{
-    int n = 0;                                   // stekdagi elementlar soni
-    stekX[n] = TX(xr); stekY[n] = TY(yr); n++;   // boshlang'ich (urug') nuqta
-    while (n > 0) {
-        n--;                                     // stekdan nuqtani olamiz
-        int x = stekX[n], y = stekY[n];
-        if (x < 0 || y < 0 || x >= ENI || y >= BOYI) continue;   // oynadan tashqari
-        int c = getpixel(x, y);                  // nuqta rangini aniqlaymiz
-        if (c == chegara || c == yangi) continue;// chegara yoki allaqachon bo'yalgan
-        putpixel(x, y, yangi);                   // nuqtani bo'yaymiz
-        // 4 ta qo'shni nuqtani stekka qo'shamiz (chap, o'ng, yuqori, past)
-        stekX[n] = x - 1; stekY[n] = y; n++;
-        stekX[n] = x + 1; stekY[n] = y; n++;
-        stekX[n] = x; stekY[n] = y - 1; n++;
-        stekX[n] = x; stekY[n] = y + 1; n++;
-    }
-}
-
-// -------------------------------------------------------------------
-//  7. KUTUBXONA BO'YASH FUNKSIYASI (1-amaliy): setfillstyle + floodfill
-//     uslub: 1 - to'liq bo'yash, 8 - to'r (katakli) ko'rinishda bo'yash
-// -------------------------------------------------------------------
-void boya(float x, float y, int uslub, int rang)
-{
-    setfillstyle(uslub, rang);                   // bo'yash uslubi va rangi
-    floodfill(TX(x), TY(y), KONTUR);             // KONTUR rangigacha bo'yash
-}
-
-// -------------------------------------------------------------------
-//  8. "KESISH" (clipping) g'oyasi (9-amaliy): to'rtburchak ichidagi
-//     faqat "eski" rangli piksellarni "yangi" rangga almashtiradi.
-//     Masalan kamarni faqat kitel (BLUE) ustiga chizish uchun.
-// -------------------------------------------------------------------
-void ichidaBoyash(float x1, float y1, float x2, float y2, int eski, int yangi)
-{
-    for (int y = TY(y1); y <= TY(y2); y++)
-        for (int x = TX(x1); x <= TX(x2); x++)
-            if (getpixel(x, y) == eski) putpixel(x, y, yangi);
-}
-
-// Qalin to'g'ri chiziq (tayoq, kamar tasmasi uchun): bir nechta
-// parallel Brezenxeym kesmalaridan iborat
+// Qalin chiziq: bir-biriga parallel bir nechta Brezenxeym kesmasi
 void qalinChiziq(float x1, float y1, float x2, float y2, int qalinlik, int rang)
 {
     for (int i = -qalinlik / 2; i <= qalinlik / 2; i++)
         brezenxeym(TX(x1), TY(y1 + i), TX(x2), TY(y2 + i), rang);
 }
 
-// ===================================================================
-//                    RASM QISMLARINING KONTURLARI
-// ===================================================================
-
-// ---------------- SHLYAPA (kepi) ----------------------------------
-void shlyapaKontur()
+// -------------------------------------------------------------------
+//  5-AMALIY: BEZE EGRI CHIZIG'I. P1, P4 - boshi va oxiri,
+//  P2, P3 - egri chiziq shaklini boshqaruvchi tayanch nuqtalar
+// -------------------------------------------------------------------
+void beze(float x1, float y1, float x2, float y2,
+          float x3, float y3, float x4, float y4)
 {
-    ellips(190, 30, 58, 9);                      // shlyapaning yuqori qopqog'i
-    kesma(132, 30, 142, 88);                     // chap yon tomoni
-    kesma(248, 30, 240, 88);                     // o'ng yon tomoni
-    beze(142, 88, 170, 97, 212, 97, 240, 88);    // shlyapa pastki chizig'i
-    beze(142, 88, 160, 110, 220, 110, 240, 88);  // kozirek (soyabon) pastki qirrasi
-    // Gerb (oltin nishon - lilia guli): 3 ta yaproq va asos
-    beze(190, 40, 182, 50, 185, 60, 190, 64);    // o'rta yaproq chap qismi
-    beze(190, 40, 198, 50, 195, 60, 190, 64);    // o'rta yaproq o'ng qismi
-    beze(186, 58, 174, 45, 168, 60, 186, 64);    // chap yaproq
-    beze(194, 58, 206, 45, 212, 60, 194, 64);    // o'ng yaproq
-    kesma(182, 64, 198, 64);                     // gerb asosi
-    beze(182, 64, 185, 70, 195, 70, 198, 64);
+    float X, Y, t;
+    for (int i = 0; i <= 1000; i++) {
+        t = i / 1000.0;                          // parametr t: 0 dan 1 gacha
+        X = pow(1 - t, 3) * x1 + 3 * t * pow(1 - t, 2) * x2
+          + 3 * t * t * (1 - t) * x3 + pow(t, 3) * x4;
+        Y = pow(1 - t, 3) * y1 + 3 * t * pow(1 - t, 2) * y2
+          + 3 * t * t * (1 - t) * y3 + pow(t, 3) * y4;
+        nuqta(TX(X), TY(Y), qalam);
+    }
 }
 
-// ---------------- YUZ, SOCH, BO'YIN -------------------------------
-void yuzKontur()
+// -------------------------------------------------------------------
+//  2-AMALIY: BURILGAN ELLIPS. Avval ellips nuqtasi topiladi,
+//  so'ng u burish matritsasi bilan alfa burchakka buriladi:
+//     x' = x*cos(a) - y*sin(a),   y' = x*sin(a) + y*cos(a)
+// -------------------------------------------------------------------
+void ellips(float xc, float yc, float a, float b, float alfaGradus)
 {
-    // Yuz konturi: chap va o'ng yonoq, iyak (190,192) nuqtada tutashadi
-    beze(142, 88, 146, 140, 165, 188, 190, 192); // chap tomon
-    beze(190, 192, 215, 188, 236, 140, 240, 88); // o'ng tomon
-    // Soch: yuzning ikki yonidagi jingalak sochlar
-    beze(142, 88, 95, 78, 80, 170, 158, 158);    // chap soch to'plami
-    beze(240, 88, 287, 78, 302, 170, 223, 158);  // o'ng soch to'plami
-    // Ko'zlar (bodom shaklida): yuqori va pastki qovoq
-    beze(160, 125, 167, 115, 180, 115, 186, 123); // chap ko'z yuqori qovoq
-    beze(186, 123, 179, 130, 167, 131, 160, 125); // chap ko'z pastki qovoq
-    beze(222, 125, 215, 115, 202, 115, 196, 123); // o'ng ko'z yuqori qovoq
-    beze(196, 123, 203, 130, 215, 131, 222, 125); // o'ng ko'z pastki qovoq
-    // Lablar: yuqori lab, pastki lab va ular orasidagi chiziq
-    beze(174, 158, 182, 150, 200, 150, 208, 157); // yuqori lab
-    beze(208, 157, 200, 168, 182, 168, 174, 158); // pastki lab
-    beze(174, 158, 186, 161, 198, 161, 208, 157); // lablar orasidagi chiziq
-    // Bo'yin
-    kesma(179, 187, 178, 212);                   // bo'yinning chap chizig'i
-    kesma(203, 187, 204, 212);                   // bo'yinning o'ng chizig'i
+    float alfa = alfaGradus * M_PI / 180;        // gradusni radianga o'tkazish
+    for (int i = 0; i <= 3000; i++) {
+        float t = i * 2 * M_PI / 3000;
+        float x = a * cos(t), y = b * sin(t);    // burilmagan ellips nuqtasi
+        float xb = x * cos(alfa) - y * sin(alfa);// burish
+        float yb = x * sin(alfa) + y * cos(alfa);
+        nuqta(TX(xc + xb), TY(yc + yb), qalam);  // markazga ko'chirish
+    }
 }
 
-// ---------------- KITEL (forma), YOQA, BO'YINBOG' -----------------
-void tanaKontur()
+// -------------------------------------------------------------------
+//  9-AMALIY: SOHANI BO'YASH ALGORITMI (4-bog'lanishli).
+//  Boshlang'ich (x,y) nuqtadan boshlab, KONTUR yoki SOYA_CHEGARA
+//  rangiga yetguncha barcha qo'shni piksellarni "yangi" rangga
+//  bo'yaydi. Metodichkadagi rekursiv algoritm stek massivi
+//  bilan yozilgan (katta sohalarda dastur "qulamasligi" uchun).
+// -------------------------------------------------------------------
+int  stekX[600000], stekY[600000];     // nuqtalar steki
+bool tashrif[ENI][BOYI];               // nuqta bo'yalganmi (true/false)
+
+void sohaniBoyash(float xr, float yr, int yangi)
 {
-    kesma(178, 212, 204, 212);                   // bo'yin pasti (yoqa chizig'i)
-    // Oq ko'ylak ko'rinadigan V-shaklidagi ochiq joy
-    kesma(178, 212, 191, 280);
-    kesma(204, 212, 191, 280);
-    // Bo'yinbog' (galstuk): tugun va pastki qismi
-    kesma(187, 214, 195, 214); kesma(195, 214, 194, 222);
-    kesma(194, 222, 188, 222); kesma(188, 222, 187, 214);
-    kesma(194, 222, 195, 255); kesma(195, 255, 191, 264);
-    kesma(191, 264, 187, 255); kesma(187, 255, 188, 222);
+    memset(tashrif, 0, sizeof(tashrif)); // belgilarni tozalaymiz
+    int n = 0;
+    stekX[n] = TX(xr); stekY[n] = TY(yr); n++;   // urug' nuqta
+    while (n > 0) {
+        n--;
+        int x = stekX[n], y = stekY[n];          // stekdan olamiz
+        if (x < 0 || y < 0 || x >= ENI || y >= BOYI) continue;
+        if (tashrif[x][y]) continue;             // avval bo'yalgan
+        int c = getpixel(x, y);                  // nuqta rangi
+        if (c == KONTUR || c == SOYA_CHEGARA) continue; // chegara
+        putpixel(x, y, yangi);                   // bo'yaymiz
+        tashrif[x][y] = true;
+        stekX[n] = x - 1; stekY[n] = y; n++;     // chap qo'shni
+        stekX[n] = x + 1; stekY[n] = y; n++;     // o'ng qo'shni
+        stekX[n] = x; stekY[n] = y - 1; n++;     // yuqori qo'shni
+        stekX[n] = x; stekY[n] = y + 1; n++;     // pastki qo'shni
+    }
+}
+
+// -------------------------------------------------------------------
+//  1-AMALIY: KUTUBXONA FUNKSIYASI bilan bo'yash
+//  uslub: 1 - to'liq (SOLID_FILL), 8 - katakli (XHATCH_FILL)
+// -------------------------------------------------------------------
+void boya(float x, float y, int uslub, int rang)
+{
+    setfillstyle(uslub, rang);
+    floodfill(TX(x), TY(y), KONTUR);
+}
+
+// -------------------------------------------------------------------
+//  9-AMALIY: KESISH G'OYASI. Berilgan to'rtburchak ichida faqat
+//  "eski" rangli piksellarni "yangi" rangga almashtiradi.
+// -------------------------------------------------------------------
+void almashtir(float x1, float y1, float x2, float y2, int eski, int yangi)
+{
+    for (int y = TY(y1); y <= TY(y2); y++)
+        for (int x = TX(x1); x <= TX(x2); x++)
+            if (getpixel(x, y) == eski) putpixel(x, y, yangi);
+}
+
+// -------------------------------------------------------------------
+//  10-AMALIY: DOIRA (ELLIPS) TENGLAMASI. (x-xc)^2/a^2+(y-yc)^2/b^2 <= 1
+//  shartini qanoatlantiruvchi nuqtalarni bo'yaydi.
+//  eski = -1 bo'lsa hamma nuqta, aks holda faqat "eski" rangli nuqta.
+// -------------------------------------------------------------------
+void toldirilganEllips(float xc, float yc, float a, float b, int eski, int yangi)
+{
+    for (float y = yc - b; y <= yc + b; y += 0.5)
+        for (float x = xc - a; x <= xc + a; x += 0.5) {
+            float q = (x - xc) * (x - xc) / (a * a) + (y - yc) * (y - yc) / (b * b);
+            if (q <= 1) {
+                int c = getpixel(TX(x), TY(y));
+                if (eski == -1 || c == eski) putpixel(TX(x), TY(y), yangi);
+            }
+        }
+}
+
+// Oltin tugma: to'ldirilgan doira + qora aylana (circle)
+void tugma(float x, float y, float r)
+{
+    toldirilganEllips(x, y, r, r, -1, OLTIN);
+    setcolor(KONTUR);
+    circle(TX(x), TY(y), (int)(r * k));
+}
+
+// ===================================================================
+//                 1-BOSQICH: KONTURLARNI CHIZISH
+// ===================================================================
+
+// ---------------- SHLYAPA (kepi) va GERB -------------------------
+void shlyapa()
+{
+    ellips(189, 30, 59, 6, 0);                   // yuqori qopqoq (ellips)
+    kesma(130, 30, 140, 97);                     // chap yon tomoni
+    kesma(248, 30, 246, 94);                     // o'ng yon tomoni
+    beze(137.5, 80, 170, 84, 215, 84, 246.4, 80);// ko'k qism va kozirek chegarasi
+    beze(140, 97, 165, 104, 215, 104, 246, 94);  // kozirek pastki qirrasi
+    // Gerb - lilia guli: o'rta yaproq
+    beze(190, 33, 184, 44, 185, 56, 190, 64);
+    beze(190, 33, 196, 44, 195, 56, 190, 64);
+    // chap va o'ng egilgan yaproqlar
+    beze(187, 63, 181, 52, 175, 46, 171, 47);
+    beze(171, 47, 172, 56, 179, 63, 187, 66);
+    beze(193, 63, 199, 52, 205, 46, 209, 47);
+    beze(209, 47, 208, 56, 201, 63, 193, 66);
+    // pastki ko'ndalang bog'ich va dum
+    kesma(182, 64, 198, 64); kesma(182, 64, 182, 68);
+    kesma(198, 64, 198, 68); kesma(182, 68, 198, 68);
+    beze(186, 68, 186, 73, 194, 73, 194, 68);
+}
+
+// ---------------- YUZ, SOCH, KO'Z, LAB, BO'YIN --------------------
+void yuz()
+{
+    // Yuz: chap yonoq -> iyak -> o'ng yonoq (yuqorisi - kozirek)
+    beze(140, 97, 138, 140, 160, 175, 181, 177);
+    beze(181, 177, 188, 182, 198, 183, 203, 178);
+    beze(203, 178, 226, 170, 243, 140, 246, 94);
+    // Soch: ikki tomonda 2 tadan "to'p" jingalak
+    beze(138, 85, 112, 76, 88, 95, 97, 120);     // chap yuqori to'p
+    beze(97, 120, 90, 140, 118, 162, 150.6, 150);// chap pastki to'p
+    beze(246.3, 85, 272, 76, 294, 98, 288, 120); // o'ng yuqori to'p
+    beze(288, 120, 294, 142, 262, 160, 232.1, 150); // o'ng pastki to'p
+    // CHAP KO'Z: yuqori qovoq, pastki qovoq, tim (qovoq ustidagi soya)
+    beze(154, 127, 160, 120, 178, 119, 184, 126);
+    beze(184, 126, 178, 135, 160, 135, 154, 127);
+    beze(154, 127, 158, 112, 180, 111, 184, 126);
+    // O'NG KO'Z
+    beze(201, 126, 206, 119, 224, 118, 231, 124);
+    beze(231, 124, 224, 134, 207, 135, 201, 126);
+    beze(201, 126, 205, 111, 227, 110, 231, 124);
+    // LABLAR: yuqori lab (2 bo'lak), pastki lab, o'rtadagi chiziq
+    beze(172, 152, 180, 147, 186, 147, 191, 151);
+    beze(191, 151, 197, 147, 206, 147, 213, 151);
+    beze(213, 151, 206, 165, 182, 166, 172, 152);
+    beze(172, 152, 185, 157, 200, 157, 213, 151);
+    // BO'YIN
+    kesma(181, 177, 179, 213);
+    kesma(203, 178, 204, 213);
+}
+
+// ---------------- YOQA, KO'YLAK, GALSTUK, KITEL -------------------
+void kitel()
+{
+    kesma(179, 213, 204, 213);                   // bo'yin pasti
+    kesma(179, 213, 170, 222); kesma(170, 222, 172, 235); // chap yoqa
+    kesma(204, 213, 214, 220); kesma(214, 220, 214, 232); // o'ng yoqa
+    kesma(172, 235, 185, 277);                   // kitel bortining chap qirrasi
+    kesma(214, 232, 185, 277);                   // o'ng qirrasi (V shakl)
+    // Galstuk: tugun va pastki qismi
+    kesma(186, 214, 196, 214); kesma(196, 214, 194, 222);
+    kesma(194, 222, 188, 222); kesma(188, 222, 186, 214);
+    kesma(194, 222, 190, 262); kesma(190, 262, 186, 268);
+    kesma(186, 268, 184, 260); kesma(184, 260, 188, 222);
     // Yelkalar
-    beze(178, 212, 150, 215, 115, 222, 102, 240); // chap yelka
-    beze(204, 212, 235, 214, 265, 220, 278, 238); // o'ng yelka
-    // Chap yeng va tana orasidagi chok
-    beze(102, 240, 112, 260, 116, 285, 110, 300);
-    // Kitel yon tomonlari va pastki qismi (keng, yumaloq)
-    beze(110, 300, 85, 340, 70, 420, 95, 455);   // chap yon
-    beze(95, 455, 150, 476, 240, 476, 295, 452); // kitel etagi
-    beze(300, 335, 315, 380, 315, 430, 295, 452);// o'ng yon
+    beze(172, 235, 150, 240, 120, 243, 108, 250); // chap yelka
+    beze(214, 232, 240, 236, 258, 240, 268, 246); // o'ng yelka
+    kesma(268, 246, 280, 252);                    // o'ng yeng yuqorisi
+    // Kitelning chap qirrasi (chap qo'l bilan chegara)
+    beze(108, 250, 102, 280, 102, 310, 104, 335);
+    kesma(104, 335, 106, 342);
+    kesma(106, 342, 110, 358);
+    // Kitelning o'ng qirrasi (orqadagi o'ng qo'l bilan chegara)
+    beze(268, 246, 262, 280, 260, 320, 262, 342);
+    kesma(262, 342, 265, 358);
+    // KAMAR: yuqori va pastki qirrasi
+    beze(106, 342, 150, 334, 215, 334, 262, 342);
+    beze(110, 358, 150, 351, 215, 351, 265, 358);
+    // Kitel etagi (kamardan pastdagi keng qism)
+    beze(89, 386, 82, 405, 80, 430, 82, 452);    // chap qirra
+    beze(82, 452, 150, 462, 230, 462, 290, 447); // pastki qirra
+    beze(265, 358, 282, 385, 298, 425, 290, 447);// o'ng qirra
 }
 
 // ---------------- QO'LLAR ------------------------------------------
-void qollarKontur()
+void qollar()
 {
-    // CHAP QO'L (tayoqni ushlab turgan) - yeng
-    beze(102, 240, 85, 250, 68, 268, 64, 290);   // yengning yuqori qirrasi
-    beze(31, 296, 22, 310, 28, 324, 45, 323);    // tirsak
-    beze(45, 323, 70, 320, 95, 305, 110, 300);   // yengning pastki qirrasi
-    // Oq manjet (yeng uchi)
-    kesma(31, 296, 64, 290);                     // manjet pastki chizig'i
-    kesma(32, 282, 62, 276);                     // manjet yuqori chizig'i
-    kesma(32, 282, 31, 296);                     // manjet chap tomoni
-    kesma(62, 276, 64, 290);                     // manjet o'ng tomoni
-    // Qora qo'lqop (musht)
-    beze(32, 282, 22, 266, 32, 250, 48, 254);
-    beze(48, 254, 64, 256, 70, 268, 62, 276);
-    // O'NG QO'L (orqasida) - faqat yengi ko'rinadi
-    beze(278, 238, 295, 255, 307, 300, 300, 335);// tashqi qirra
-    beze(271, 231, 266, 260, 274, 310, 285, 333);// ichki qirra
-    kesma(285, 333, 300, 335);                   // yeng pastki qismi
+    // CHAP QO'L: qo'lqop (musht)
+    beze(40, 296, 36, 280, 40, 262, 48, 250);
+    beze(48, 250, 60, 240, 78, 246, 80, 260);
+    beze(80, 260, 80, 275, 72, 290, 62, 298);
+    // oq manjet
+    kesma(40, 296, 62, 298); kesma(62, 298, 60, 306);
+    kesma(60, 306, 37, 304); kesma(37, 304, 40, 296);
+    // bilak (pastga tushadi), tirsak va yuqoriga qaytuvchi qism
+    beze(37, 304, 34, 335, 40, 378, 62, 393);    // tashqi qirra
+    beze(62, 393, 80, 398, 100, 380, 110, 358);  // tirsakdan kitelgacha
+    beze(60, 306, 57, 335, 60, 368, 74, 378);    // ichki qirra
+    beze(74, 378, 88, 374, 98, 355, 104, 335);
+    // O'NG QO'L - orqasida, faqat yengi ko'rinadi
+    beze(280, 252, 296, 268, 309, 305, 305, 338);// tashqi qirra
+    beze(305, 338, 300, 355, 280, 362, 265, 358);// pastki qirra
 }
 
 // ---------------- SHIM (galife) ------------------------------------
-void shimKontur()
+void shim()
 {
-    beze(122, 463, 108, 520, 150, 570, 165, 605);// chap oyoq tashqi
-    beze(192, 520, 190, 560, 186, 590, 185, 605);// chap oyoq ichki
-    kesma(165, 605, 185, 605);                   // chap tizza
-    beze(192, 520, 196, 560, 200, 590, 202, 605);// o'ng oyoq ichki
-    beze(268, 461, 282, 520, 235, 570, 222, 605);// o'ng oyoq tashqi
-    kesma(202, 605, 222, 605);                   // o'ng tizza
+    beze(116, 456, 120, 495, 142, 545, 160, 580); // chap son tashqi
+    beze(160, 580, 157, 590, 159, 597, 162, 600); // chap tizza
+    kesma(162, 600, 195, 600);                    // chap pochа
+    beze(195, 600, 195, 590, 195, 570, 197, 540); // chap ichki
+    beze(197, 540, 199, 570, 199, 590, 199, 600); // o'ng ichki
+    kesma(199, 600, 224, 600);                    // o'ng pocha
+    beze(224, 600, 227, 597, 229, 590, 226, 578); // o'ng tizza
+    beze(226, 578, 236, 550, 256, 500, 270, 451); // o'ng son tashqi
 }
 
-// ---------------- OYOQLAR (ingichka, qora etik + poshna) -----------
-void oyoqlarKontur()
+// ---------------- OYOQLAR (ingichka, poshnali tufli) ---------------
+void oyoqlar()
 {
-    // Chap oyoq: boldir -> tumshug'i o'tkir tufli -> poshna
-    kesma(167, 605, 171, 728);
-    kesma(171, 728, 134, 760);                   // tufli tumshug'i
-    kesma(134, 760, 176, 753);
-    kesma(176, 753, 179, 768);                   // ingichka poshna
-    kesma(179, 768, 182, 752);
-    kesma(182, 752, 181, 728);
-    kesma(181, 728, 183, 605);
-    // O'ng oyoq (oynadagi aksi kabi, tumshug'i o'ngga)
-    kesma(204, 605, 206, 728);
-    kesma(206, 728, 205, 752);
-    kesma(205, 752, 208, 768);
-    kesma(208, 768, 211, 753);
-    kesma(211, 753, 250, 760);
-    kesma(250, 760, 216, 728);
-    kesma(216, 728, 220, 605);
+    // Chap oyoq
+    kesma(181, 600, 183, 700);
+    beze(183, 700, 170, 722, 150, 745, 137, 758); // tufli tumshug'i
+    beze(137, 758, 160, 750, 176, 740, 184, 733); // tag charm
+    kesma(184, 733, 186, 743); kesma(186, 743, 189, 743); // poshna
+    kesma(189, 743, 190, 731);
+    beze(190, 731, 194, 720, 195, 710, 195, 700);
+    kesma(195, 700, 195, 600);
+    // O'ng oyoq
+    kesma(199, 600, 200, 700);
+    beze(200, 700, 200, 710, 201, 720, 205, 731);
+    kesma(205, 731, 206, 743); kesma(206, 743, 209, 743); // poshna
+    kesma(209, 743, 211, 733);
+    beze(211, 733, 222, 740, 238, 750, 253, 759); // tag charm
+    beze(253, 759, 240, 745, 218, 722, 209, 700); // tufli tumshug'i
+    kesma(209, 700, 213, 600);
 }
 
-// ---------------- KAPALAK TUTADIGAN TO'R ---------------------------
-void torKontur()
+// ---------------- KAPALAK TO'RI ------------------------------------
+void tor()
 {
-    ellips(392, 182, 100, 16);                   // to'r gardishi (halqa)
-    ellips(392, 182, 101, 17);                   // gardish qalinroq bo'lishi uchun
-    beze(292, 184, 300, 280, 330, 400, 348, 448);// to'r xaltasi chap tomoni
-    beze(348, 448, 380, 400, 470, 270, 492, 184);// to'r xaltasi o'ng tomoni
+    ellips(391, 182, 102, 17, -5);               // gardish (-5 gradusga burilgan)
+    ellips(391, 182, 101, 16, -5);               // gardish qalinligi
+    beze(289.4, 190.9, 300, 300, 328, 430, 355, 452); // xaltaning chap tomoni
+    beze(355, 452, 400, 440, 470, 280, 492.6, 173.1); // xaltaning o'ng tomoni
 }
 
 // ===================================================================
-//                         RANG BERISH
+//                    2-BOSQICH: RANG BERISH
 // ===================================================================
 void rangBerish()
 {
-    // --- Kutubxona floodfill funksiyasi bilan (1-amaliy) ---
-    boya(190, 30, 1, BLUE);        // shlyapa qopqog'i
-    boya(160, 60, 1, BLUE);        // shlyapa tanasi
-    boya(190, 101, 1, BLACK);      // kozirek - qora
-    boya(108, 120, 1, BROWN);      // chap soch
-    boya(274, 120, 1, BROWN);      // o'ng soch
-    boya(150, 380, 1, BLUE);       // kitel
-    boya(60, 305, 1, BLUE);        // chap yeng
-    boya(288, 300, 1, BLUE);       // o'ng yeng
-    boya(192, 490, 1, BLUE);       // shim
-    boya(175, 650, 1, BLACK);      // chap oyoq (etik)
-    boya(212, 650, 1, BLACK);      // o'ng oyoq (etik)
-    boya(392, 300, 8, DARKGRAY);   // to'r xaltasi - katakli (8) uslub
-    boya(392, 182, 8, DARKGRAY);   // gardish ichidagi to'r
+    // ---- kutubxona floodfill funksiyasi (1-amaliy) ----
+    boya(189, 30, 1, SHLYAPA);     // shlyapa qopqog'i
+    boya(160, 55, 1, SHLYAPA);     // shlyapa tanasi
+    boya(190, 92, 1, TOQ);         // kozirek
+    boya(105, 105, 1, SOCH);       // chap soch
+    boya(278, 110, 1, SOCH);       // o'ng soch
+    boya(192, 172, 1, TERI);       // yuz
+    boya(191, 195, 1, TERI);       // bo'yin
+    boya(140, 300, 1, KITEL);      // kitel yuqori qismi
+    boya(200, 420, 1, KITEL);      // kitel etagi
+    boya(220, 345, 1, KAMAR);      // kamar
+    boya(48, 350, 1, YENG);        // chap yeng
+    boya(290, 300, 1, YENG_SOYA);  // o'ng yeng (soyada)
+    boya(170, 500, 1, SHIM);       // shim
+    boya(188, 650, 1, TOQ);        // chap oyoq
+    boya(205, 650, 1, TOQ);        // o'ng oyoq
+    boya(60, 270, 1, TOQ);         // qo'lqop
+    boya(391, 320, 8, DARKGRAY);   // to'r xaltasi - katakli uslub
+    boya(391, 180, 8, DARKGRAY);   // gardish ichi
 
-    // --- O'zimiz yozgan sohani bo'yash algoritmi bilan (9-amaliy) ---
-    sohaniBoyash(190, 52, KONTUR, YELLOW);   // gerb o'rta yaproq
-    sohaniBoyash(180, 57, KONTUR, YELLOW);   // gerb chap yaproq
-    sohaniBoyash(202, 57, KONTUR, YELLOW);   // gerb o'ng yaproq
-    sohaniBoyash(190, 67, KONTUR, YELLOW);   // gerb asosi
-    sohaniBoyash(191, 155, KONTUR, RED);     // yuqori lab
-    sohaniBoyash(191, 164, KONTUR, RED);     // pastki lab
-    sohaniBoyash(191, 218, KONTUR, BLACK);   // galstuk tuguni
-    sohaniBoyash(191, 240, KONTUR, BLACK);   // galstuk
-    sohaniBoyash(48, 266, KONTUR, BLACK);    // qo'lqop
+    // ---- o'zimiz yozgan sohani bo'yash algoritmi (9-amaliy) ----
+    sohaniBoyash(190, 50, OLTIN);  // gerb: o'rta yaproq
+    sohaniBoyash(176, 50, OLTIN);  // chap yaproq
+    sohaniBoyash(204, 50, OLTIN);  // o'ng yaproq
+    sohaniBoyash(180, 56, OLTIN);  // chap yaproq ichki qismi
+    sohaniBoyash(200, 56, OLTIN);  // o'ng yaproq ichki qismi
+    sohaniBoyash(190, 66, OLTIN);  // bog'ich
+    sohaniBoyash(190, 70, OLTIN);  // dum
+    sohaniBoyash(170, 116, QOVOQ); // chap qovoq timi
+    sohaniBoyash(216, 115, QOVOQ); // o'ng qovoq timi
+    sohaniBoyash(182, 151, LAB);   // yuqori lab chap
+    sohaniBoyash(202, 151, LAB);   // yuqori lab o'ng
+    sohaniBoyash(192, 161, LAB);   // pastki lab
+    sohaniBoyash(196, 218, TOQ);   // galstuk tuguni
+    sohaniBoyash(190, 240, TOQ);   // galstuk
+    sohaniBoyash(178, 225, KOYLAK);// oq ko'ylak yoqasi
+    sohaniBoyash(49, 301, KOYLAK); // oq manjet
 }
 
 // ===================================================================
-//                 MAYDA DETALLAR (bo'yashdan keyin)
+//      3-BOSQICH: SOYA VA YORUG'LIK (hajm berish uchun)
+//  SOYA_CHEGARA rangida chiziq chizib, sohani 2 ga bo'lamiz,
+//  bir qismini to'qroq rangga bo'yaymiz, so'ng chiziqni o'chiramiz.
+// ===================================================================
+void soyalar()
+{
+    qalam = SOYA_CHEGARA;
+    beze(224, 33, 227, 50, 228, 68, 229, 85);    // shlyapa soyasi chegarasi
+    beze(240, 353, 250, 390, 256, 420, 255, 460);// kitel etagi soyasi
+    beze(130, 457, 148, 500, 160, 540, 159, 580);// shim yorug'i
+    beze(255, 245, 250, 280, 247, 315, 249, 340);// kitel o'ng qismi soyasi
+    qalam = KONTUR;
+
+    sohaniBoyash(238, 55, SHLYAPA_SOYA);
+    sohaniBoyash(275, 410, KITEL_SOYA);
+    sohaniBoyash(130, 475, SHIM_YORUG);
+    sohaniBoyash(258, 300, KITEL_SOYA);
+
+    // chegara chiziqlarini qo'shni rangga almashtiramiz (ko'rinmasin)
+    almashtir(222, 30, 232, 88, SOYA_CHEGARA, SHLYAPA_SOYA);
+    almashtir(238, 350, 260, 462, SOYA_CHEGARA, KITEL_SOYA);
+    almashtir(126, 455, 165, 585, SOYA_CHEGARA, SHIM_YORUG);
+    almashtir(244, 243, 258, 342, SOYA_CHEGARA, KITEL_SOYA);
+}
+
+// ===================================================================
+//                    4-BOSQICH: MAYDA DETALLAR
 // ===================================================================
 void detallar()
 {
-    // Ko'z qorachiqlari (kutubxona circle funksiyasi + o'z bo'yashimiz)
-    setcolor(BLACK);
-    circle(TX(174), TY(123), (int)(5 * k));
-    circle(TX(208), TY(123), (int)(5 * k));
-    sohaniBoyash(174, 123, BLACK, BLACK);
-    sohaniBoyash(208, 123, BLACK, BLACK);
-    // Kiprik / qosh: qalin qora qovoq va yuqoriga egilgan qoshlar
-    beze(158, 124, 166, 113, 180, 112, 188, 121);
-    beze(224, 124, 216, 113, 202, 112, 194, 121);
-    beze(156, 108, 165, 100, 178, 101, 187, 108);
-    beze(226, 108, 217, 100, 204, 101, 195, 108);
-    // Burun
-    beze(191, 128, 188, 138, 185, 143, 192, 145);
-    // Soch jingalaklari (soch ichidagi spiral chiziqlar)
-    beze(130, 100, 110, 100, 105, 120, 125, 122);
-    beze(120, 130, 100, 132, 100, 150, 125, 150);
-    beze(252, 100, 272, 100, 277, 120, 257, 122);
-    beze(262, 130, 282, 132, 282, 150, 257, 150);
+    // --- KO'ZLAR: gavhar va qorachiq faqat ko'zning oq qismiga ---
+    toldirilganEllips(170, 128, 6.5, 6.5, WHITE, KOZ);   // chap gavhar
+    toldirilganEllips(170, 128, 2.8, 2.8, KOZ, KONTUR);   // chap qorachiq
+    toldirilganEllips(215, 127, 6.5, 6.5, WHITE, KOZ);   // o'ng gavhar
+    toldirilganEllips(215, 127, 2.8, 2.8, KOZ, KONTUR);   // o'ng qorachiq
+    putpixel(TX(168), TY(125), WHITE);                    // ko'z yaltirashi
+    putpixel(TX(213), TY(124), WHITE);
+    // qalin qora kiprik chizig'i (yuqori qovoq)
+    beze(153, 126, 160, 119, 178, 118, 185, 125);
+    beze(152, 127, 160, 118, 178, 117, 186, 125);
+    beze(154, 127, 160, 121, 178, 120, 184, 126);
+    beze(200, 125, 206, 118, 224, 117, 232, 123);
+    beze(199, 126, 206, 117, 224, 116, 233, 123);
+    beze(201, 126, 206, 120, 224, 119, 231, 124);
+    // qoshlar - ichkariga egilgan "jahldor" qoshlar
+    beze(147, 108, 158, 106, 172, 110, 183, 117);
+    beze(147, 107, 158, 105, 172, 109, 183, 116);
+    beze(238, 106, 226, 105, 213, 110, 205, 117);
+    beze(238, 105, 226, 104, 213, 109, 205, 116);
+    // burun va xol
+    beze(193, 126, 191, 134, 189, 140, 191, 143);
+    beze(186, 143, 190, 147, 195, 147, 198, 142);
+    toldirilganEllips(177, 147, 1.5, 1.5, -1, KONTUR);
 
-    // KAMAR: faqat kitel (BLUE) piksellari ustiga qora rang (kesish g'oyasi)
-    ichidaBoyash(60, 338, 320, 356, BLUE, BLACK);
-    // Kamar to'qasi (bar - to'ldirilgan to'rtburchak)
-    setfillstyle(1, LIGHTGRAY);
-    bar(TX(204), TY(333), TX(234), TY(361));
-    setfillstyle(1, BLACK);
-    bar(TX(210), TY(339), TX(228), TY(355));
-    // Ko'krak tasmasi (o'ng yelkadan kamargacha diagonal)
-    for (int i = -3; i <= 3; i++)
-        brezenxeym(TX(250 + i), TY(222), TX(118 + i), TY(338), BLACK);
+    // --- SOCH JINGALAKLARI (to'q qizil spirallar) ---
+    qalam = SOCH_TOQ;
+    beze(130, 92, 110, 86, 96, 100, 112, 112);
+    beze(115, 100, 104, 108, 112, 120, 125, 112);
+    beze(110, 130, 98, 140, 118, 152, 135, 142);
+    beze(255, 92, 275, 86, 288, 100, 272, 112);
+    beze(268, 100, 280, 108, 272, 120, 258, 112);
+    beze(272, 130, 285, 140, 262, 152, 248, 142);
+    qalam = KONTUR;
 
-    // Tugmalar (sariq): circle + o'z bo'yash algoritmimiz
-    float tugmaY[4] = {290, 318, 385, 420};
-    for (int i = 0; i < 4; i++) {
-        setcolor(BLACK);
-        circle(TX(212), TY(tugmaY[i]), (int)(4 * k));
-        sohaniBoyash(212, tugmaY[i], BLACK, YELLOW);
-    }
-    // Ko'krakdagi nishon (badge)
-    setcolor(BLACK);
-    circle(TX(148), TY(262), (int)(8 * k));
-    sohaniBoyash(148, 262, BLACK, YELLOW);
-    setcolor(RED);
-    circle(TX(148), TY(262), (int)(3 * k));
-    // Pogonlar (yelkadagi chiziqlar)
+    // --- SHLYAPA: yon tugmalar ---
+    tugma(138, 89, 3);
+    tugma(245, 88, 3);
+
+    // --- KO'YLAK yoqasi burmalari ---
+    kesma(179, 213, 186, 232);
+    kesma(204, 213, 197, 232);
+
+    // --- KO'KRAK TASMASI (o'ng yelkadan kamargacha) ---
+    for (int i = -4; i <= 4; i++)
+        brezenxeym(TX(252 + i), TY(248), TX(148 + i), TY(336), KAMAR);
+
+    // --- KAMAR TO'QASI (bar va rectangle) ---
+    setfillstyle(1, TEMIR);
+    bar(TX(155), TY(334), TX(183), TY(360));
+    setfillstyle(1, KAMAR);
+    bar(TX(160), TY(339), TX(178), TY(355));
+    setcolor(KONTUR);
+    rectangle(TX(155), TY(334), TX(183), TY(360));
+
+    // --- O'NG YELKADAGI POGON (sariq chiziqli) ---
+    setfillstyle(1, KITEL);
+    bar(TX(240), TY(240), TX(290), TY(250));
+    setfillstyle(1, OLTIN);
+    bar(TX(272), TY(240), TX(276), TY(250));
+    bar(TX(281), TY(240), TX(285), TY(250));
+    setcolor(KONTUR);
+    rectangle(TX(240), TY(240), TX(290), TY(250));
+
+    // --- KITEL: bort chizig'i, cho'ntak qopqoqlari, tugmalar, nishon ---
+    beze(185, 277, 183, 300, 180, 320, 178, 336);
+    beze(176, 358, 175, 390, 173, 420, 172, 458);
+    beze(98, 398, 110, 404, 130, 404, 145, 398);
+    beze(205, 398, 220, 404, 245, 404, 262, 396);
+    tugma(155, 256, 3);
+    tugma(210, 254, 3);
+    tugma(167, 326, 3);
+    tugma(169, 378, 3);
+    tugma(122, 404, 3);
+    tugma(236, 404, 3);
+    // ko'krakdagi nishon (oval: oltin, ichida qizil va oq)
+    toldirilganEllips(132, 266, 10, 8, -1, OLTIN);
+    toldirilganEllips(132, 266, 6, 4.5, -1, LAB);
+    toldirilganEllips(132, 266, 2.5, 2, -1, WHITE);
+    qalam = KONTUR;
+    ellips(132, 266, 10, 8, 0);
+
+    // --- SHIM burmalari va tizza qaytarmalari ---
+    beze(160, 582, 170, 585, 185, 586, 195, 585);
+    beze(199, 585, 210, 586, 220, 584, 226, 580);
+    beze(150, 500, 160, 530, 175, 550, 185, 560);
+
+    // --- TO'R: qo'shimcha qalin sim ---
+    beze(300, 196, 312, 300, 335, 420, 353, 450);
+
+    // --- TAYOQ: qalin chiziq + qora qirralar ---
+    qalinChiziq(24, 262, 298, 192, 8, TAYOQ);    // tayoq
+    qalinChiziq(22, 266, 80, 251, 12, TAYOQ);    // tutqich (qalinroq)
+    kesma(24, 257, 298, 187);                    // yuqori qirra
+    kesma(24, 267, 298, 197);                    // pastki qirra
+    kesma(22, 260, 22, 272);                     // tayoq uchi
+    kesma(22, 260, 80, 245);
+    kesma(22, 272, 80, 257);
+
+    // --- QO'LQOP barmoqlari tayoqni o'rab turadi ---
     for (int i = 0; i < 3; i++) {
-        brezenxeym(TX(240), TY(218 + i * 3), TX(262), TY(224 + i * 3), YELLOW);
-    }
-    // Kitel cho'ntaklari qopqoqlari va old qismi chizig'i
-    beze(110, 395, 125, 405, 160, 405, 175, 395);
-    beze(225, 395, 240, 405, 270, 405, 288, 395);
-    beze(197, 280, 200, 330, 198, 420, 195, 470);
-    // Shim burmalari
-    beze(140, 490, 150, 520, 165, 545, 170, 560);
-    beze(245, 490, 235, 520, 220, 545, 212, 560);
-
-    // TAYOQ: qalin to'q kulrang chiziq + qora qirralar (Brezenxeym)
-    qalinChiziq(20, 266, 294, 186, 6, DARKGRAY);
-    kesma(20, 263, 294, 183);
-    kesma(20, 270, 294, 190);
-    kesma(20, 263, 20, 270);
-    // Qo'lqop barmoqlari tayoq ustida (musht)
-    for (int i = 0; i < 3; i++) {
-        float x = 30 + i * 10;
-        beze(x, 268, x + 2, 256, x + 9, 256, x + 10, 266);
-        sohaniBoyash(x + 5, 262, KONTUR, BLACK);
+        float x = 50 + i * 9;
+        float y = 266 - (x - 22) * 0.25;         // tayoq chizig'i ustidagi y
+        beze(x, y + 7, x - 1, y - 7, x + 9, y - 8, x + 9, y + 5);
+        kesma(x, y + 7, x + 9, y + 5);
+        sohaniBoyash(x + 4, y, TOQ);
     }
 }
 
@@ -416,30 +572,32 @@ void detallar()
 // ===================================================================
 int main()
 {
-    initwindow(ENI, BOYI);      // 600x860 o'lchamli grafik oyna ochamiz
-    setbkcolor(WHITE);          // fon rangi - oq
-    cleardevice();              // ekranni fon rangi bilan tozalaymiz
+    initwindow(ENI, BOYI);      // grafik oyna
+    setbkcolor(WHITE);          // fon - oq
+    cleardevice();              // ekranni tozalash
 
-    // 1-bosqich: barcha konturlarni Beze egri chiziqlari va kesmalar bilan chizish
-    shlyapaKontur();
-    yuzKontur();
-    tanaKontur();
-    qollarKontur();
-    shimKontur();
-    oyoqlarKontur();
-    torKontur();
+    // 1-bosqich: konturlar (Beze egri chiziqlari va Brezenxeym kesmalari)
+    shlyapa();
+    yuz();
+    kitel();
+    qollar();
+    shim();
+    oyoqlar();
+    tor();
 
     // 2-bosqich: yopiq sohalarni bo'yash
     rangBerish();
 
-    // 3-bosqich: mayda detallar (ko'z, kamar, tugmalar, tayoq)
+    // 3-bosqich: soya va yorug'lik
+    soyalar();
+
+    // 4-bosqich: mayda detallar
     detallar();
 
-    // Rasm ostiga yozuv
-    setcolor(BLACK);
-    outtextxy(TX(60), TY(790), (char*)"Beze egri chiziqlari va sohani bo'yash algoritmi");
+    setcolor(KONTUR);
+    outtextxy(TX(20), TY(785), (char*)"Beze egri chiziqlari va sohani bo'yash algoritmi");
 
-    getch();                    // tugma bosilguncha kutamiz
-    closegraph();               // grafik rejimni yopamiz
+    getch();                    // tugma bosilishini kutish
+    closegraph();               // grafik rejimni yopish
     return 0;
 }
