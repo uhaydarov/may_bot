@@ -1,7 +1,7 @@
 // Kompyuter grafikasi - 1-amaliy mashg'ulot (Dev C++ / Code::Blocks, graphics.h)
 // Mavzu: Alex sher (Madagaskar) rasmi - pikselma-piksel chizish (to'liq aniqlik)
-// Funksiyalar: initwindow, setrgbpalette, setbkcolor, cleardevice, setcolor,
-//              putpixel, line, getch, closegraph
+// Funksiyalar: initwindow, setrgbpalette, setbkcolor, cleardevice,
+//              putpixel, getch, closegraph
 //
 // Rasm 770 x 895 piksel. Har bir piksel qatori "siqilgan" ko'rinishda saqlangan:
 // har 4 ta belgi = 2 ta o'n oltilik raqam rang raqami + 2 ta o'n oltilik raqam
@@ -1194,9 +1194,8 @@ int main()
             if (rang != 254)                           // fon bo'lmasa chizamiz
             {
                 setrgbpalette(1, palitra[rang][0], palitra[rang][1], palitra[rang][2]);
-                setcolor(1);
-                if (soni == 1) putpixel(x, y, 1);
-                else           line(x, y, x + soni - 1, y);
+                for (int i = 0; i < soni; i++)         // har bir pikselni alohida chizamiz
+                    putpixel(x + i, y, 1);
             }
             x += soni;
         }
